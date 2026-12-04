@@ -1,0 +1,479 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Gestão & BI — Loja de Temperos</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root {
+      --bg: #f6f4ef;
+      --card: #ffffff;
+      --text: #1f2421;
+      --muted: #5c6660;
+      --accent: #b84a14;
+      --accent-hover: #993c0f;
+      --accent-soft: #fdf1ea;
+      --green: #1e7e48;
+      --red: #c0392b;
+      --border: #e3dfd7;
+    }
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); padding: 20px; }
+    .container { max-width: 1240px; margin: 0 auto; }
+
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 20px; }
+    h1 { margin: 0; font-size: 1.45rem; }
+    .subtitle { color: var(--muted); font-size: 0.9rem; margin-top: 4px; }
+
+    .controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+    select, input, button {
+      padding: 9px 12px; border-radius: 8px; border: 1px solid var(--border);
+      background: var(--card); color: var(--text); font-size: 0.9rem;
+    }
+    button { cursor: pointer; font-weight: 600; transition: 0.15s; }
+    button.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    button.primary:hover { background: var(--accent-hover); }
+    button.secondary { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+    button.danger { background: #fdecea; color: var(--red); border-color: transparent; padding: 5px 9px; font-size: 0.8rem; }
+
+    .grid-forms { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; margin-bottom: 20px; }
+    body.executivo .grid-forms,
+    body.executivo #secaoTabela,
+    body.executivo #secaoProdutos { display: none; }
+
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; margin-bottom: 16px; }
+    .card h3 { margin: 0 0 12px 0; font-size: 1.05rem; }
+
+    .form-row { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin-bottom: 10px; }
+    label { display: block; font-size: 0.78rem; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+    .form-row input, .form-row select { width: 100%; }
+
+    .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 20px; }
+    .kpi-card { background: var(--card); border: 1px solid var(--border); border-radius: 12px; padding: 16px; }
+    .kpi-label { font-size: 0.78rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; }
+    .kpi-value { font-size: 1.45rem; font-weight: 700; margin-top: 6px; }
+    .kpi-sub { font-size: 0.8rem; color: var(--muted); margin-top: 4px; }
+    body.executivo .kpi-value { font-size: 1.95rem; color: var(--accent); }
+
+    .grid-charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; margin-bottom: 20px; }
+    .table-box { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+    th, td { text-align: left; padding: 10px 8px; border-bottom: 1px solid var(--border); }
+    th { color: var(--muted); font-weight: 600; }
+    .badge { background: var(--accent-soft); color: var(--accent); padding: 3px 8px; border-radius: 999px; font-size: 0.78rem; font-weight: 600; }
+    .text-green { color: var(--green); font-weight: 600; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <h1>Gestão & BI — Loja de Temperos</h1>
+        <div class="subtitle">Cadastro de produtos, lançamento de vendas e indicadores automáticos</div>
+      </div>
+      <div class="controls">
+        <select id="filtroCategoria"><option value="TODAS">Todas as categorias</option></select>
+        <select id="filtroCanal"><option value="TODOS">Todos os canais</option></select>
+        <button id="btnExportar" class="secondary" type="button">Exportar CSV</button>
+        <button id="btnModo" class="primary" type="button">Visão: Operacional</button>
+      </div>
+    </header>
+
+    <!-- CADASTROS DIRETO NO PAINEL -->
+    <section class="grid-forms">
+      <!-- 1. Cadastrar Produto -->
+      <div class="card" style="margin-bottom:0">
+        <h3>1. Cadastrar Novo Tempero / Produto</h3>
+        <form id="formProduto">
+          <div class="form-row">
+            <div>
+              <label>Nome do Produto</label>
+              <input type="text" id="prodNome" placeholder="Ex: Páprica Defumada" required />
+            </div>
+            <div>
+              <label>Categoria</label>
+              <select id="prodCategoria">
+                <option value="Temperos">Temperos</option>
+                <option value="Blends">Blends / Mix</option>
+                <option value="Cafés">Cafés</option>
+                <option value="Grãos & Castanhas">Grãos & Castanhas</option>
+                <option value="Chás & Ervas">Chás & Ervas</option>
+              </select>
+            </div>
+          </div>
+          <div class="form-row">
+            <div>
+              <label>Preço de Venda (R$)</label>
+              <input type="number" step="0.01" min="0" id="prodPreco" placeholder="14.90" required />
+            </div>
+            <div>
+              <label>Custo Unitário (R$)</label>
+              <input type="number" step="0.01" min="0" id="prodCusto" placeholder="6.50" required />
+            </div>
+          </div>
+          <button type="submit" class="primary" style="width:100%">Salvar Produto no Catálogo</button>
+        </form>
+      </div>
+
+      <!-- 2. Lançar Venda -->
+      <div class="card" style="margin-bottom:0">
+        <h3>2. Lançar Venda / Saída</h3>
+        <form id="formVenda">
+          <div class="form-row">
+            <div>
+              <label>Produto Cadastrado</label>
+              <select id="vendaProduto" required></select>
+            </div>
+            <div>
+              <label>Quantidade (un ou kg)</label>
+              <input type="number" step="0.01" min="0.01" id="vendaQtd" value="1" required />
+            </div>
+          </div>
+          <div class="form-row">
+            <div>
+              <label>Canal de Venda</label>
+              <select id="vendaCanal">
+                <option value="Balcão">Balcão</option>
+                <option value="WhatsApp / Encomenda">WhatsApp / Encomenda</option>
+                <option value="Delivery">Delivery</option>
+                <option value="Atacado">Atacado</option>
+              </select>
+            </div>
+            <div>
+              <label>Data</label>
+              <input type="date" id="vendaData" required />
+            </div>
+          </div>
+          <button type="submit" class="primary" style="width:100%">Registrar Venda</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- KPIs -->
+    <section class="kpis">
+      <div class="kpi-card">
+        <div class="kpi-label">Faturamento Bruto</div>
+        <div class="kpi-value" id="kpiFaturamento">R$ 0,00</div>
+        <div class="kpi-sub" id="kpiPedidos">0 vendas registradas</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Lucro Bruto Estimado</div>
+        <div class="kpi-value text-green" id="kpiLucro">R$ 0,00</div>
+        <div class="kpi-sub" id="kpiMargem">Margem média: 0%</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Volume Vendido</div>
+        <div class="kpi-value" id="kpiVolume">0</div>
+        <div class="kpi-sub">Unidades / kg somados</div>
+      </div>
+      <div class="kpi-card">
+        <div class="kpi-label">Ticket Médio</div>
+        <div class="kpi-value" id="kpiTicket">R$ 0,00</div>
+        <div class="kpi-sub">Por lançamento</div>
+      </div>
+    </section>
+
+    <!-- GRÁFICOS -->
+    <section class="grid-charts">
+      <div class="card" style="margin-bottom:0">
+        <h3>Faturamento por Dia</h3>
+        <canvas id="graficoData"></canvas>
+      </div>
+      <div class="card" style="margin-bottom:0">
+        <h3>Top Produtos por Faturamento</h3>
+        <canvas id="graficoProdutos"></canvas>
+      </div>
+    </section>
+
+    <!-- TABELA DE VENDAS -->
+    <section class="card" id="secaoTabela">
+      <h3>Histórico de Vendas</h3>
+      <div class="table-box">
+        <table>
+          <thead>
+            <tr>
+              <th>Data</th>
+              <th>Produto</th>
+              <th>Categoria</th>
+              <th>Canal</th>
+              <th>Qtd</th>
+              <th>Total Venda</th>
+              <th>Lucro</th>
+              <th>Ação</th>
+            </tr>
+          </thead>
+          <tbody id="corpoVendas"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- CATÁLOGO CADASTRADO -->
+    <section class="card" id="secaoProdutos">
+      <h3>Catálogo de Produtos Cadastrados</h3>
+      <div class="table-box">
+        <table>
+          <thead>
+            <tr>
+              <th>Produto</th>
+              <th>Categoria</th>
+              <th>Preço Venda</th>
+              <th>Custo</th>
+              <th>Margem</th>
+              <th>Ação</th>
+            </tr>
+          </thead>
+          <tbody id="corpoProdutos"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+
+  <script>
+    const STORAGE_PRODUTOS = "temperos_produtos_v1";
+    const STORAGE_VENDAS = "temperos_vendas_v1";
+
+    const PRODUTOS_INICIAIS = [
+      { id: "p1", nome: "Páprica Defumada (100g)", categoria: "Temperos", preco: 14.90, custo: 6.20 },
+      { id: "p2", nome: "Chimichurri Tradicional (100g)", categoria: "Blends", preco: 12.50, custo: 5.10 },
+      { id: "p3", nome: "Café Torrado Especial (250g)", categoria: "Cafés", preco: 34.00, custo: 18.50 },
+      { id: "p4", nome: "Lemon Pepper (100g)", categoria: "Blends", preco: 13.90, custo: 5.80 }
+    ];
+
+    const VENDAS_INICIAIS = [
+      { id: "v1", data: "2026-11-30", produtoId: "p1", produtoNome: "Páprica Defumada (100g)", categoria: "Temperos", canal: "Balcão", qtd: 5, precoUnit: 14.90, custoUnit: 6.20 },
+      { id: "v2", data: "2026-12-01", produtoId: "p3", produtoNome: "Café Torrado Especial (250g)", categoria: "Cafés", canal: "WhatsApp / Encomenda", qtd: 3, precoUnit: 34.00, custoUnit: 18.50 },
+      { id: "v3", data: "2026-12-02", produtoId: "p2", produtoNome: "Chimichurri Tradicional (100g)", categoria: "Blends", canal: "Delivery", qtd: 6, precoUnit: 12.50, custoUnit: 5.10 }
+    ];
+
+    let produtos = JSON.parse(localStorage.getItem(STORAGE_PRODUTOS)) || PRODUTOS_INICIAIS;
+    let vendas = JSON.parse(localStorage.getItem(STORAGE_VENDAS)) || VENDAS_INICIAIS;
+    let modoExecutivo = false;
+    let chartData, chartProdutos;
+
+    function salvarDados() {
+      localStorage.setItem(STORAGE_PRODUTOS, JSON.stringify(produtos));
+      localStorage.setItem(STORAGE_VENDAS, JSON.stringify(vendas));
+    }
+
+    function formatBRL(v) {
+      return Number(v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+    }
+
+    function atualizarSelectProdutos() {
+      const sel = document.getElementById("vendaProduto");
+      if (produtos.length === 0) {
+        sel.innerHTML = `<option value="">Cadastre um produto primeiro</option>`;
+        return;
+      }
+      sel.innerHTML = produtos.map(p =>
+        `<option value="${p.id}">${p.nome} — ${formatBRL(p.preco)}</option>`
+      ).join("");
+    }
+
+    function atualizarFiltros() {
+      const selCat = document.getElementById("filtroCategoria");
+      const selCanal = document.getElementById("filtroCanal");
+      const catAtual = selCat.value;
+      const canalAtual = selCanal.value;
+
+      const cats = [...new Set(vendas.map(v => v.categoria))].sort();
+      const canais = [...new Set(vendas.map(v => v.canal))].sort();
+
+      selCat.innerHTML = `<option value="TODAS">Todas as categorias</option>` +
+        cats.map(c => `<option value="${c}">${c}</option>`).join("");
+      selCanal.innerHTML = `<option value="TODOS">Todos os canais</option>` +
+        canais.map(c => `<option value="${c}">${c}</option>`).join("");
+
+      if (cats.includes(catAtual)) selCat.value = catAtual;
+      if (canais.includes(canalAtual)) selCanal.value = canalAtual;
+    }
+
+    function renderizarTudo() {
+      atualizarSelectProdutos();
+      atualizarFiltros();
+
+      const catFiltro = document.getElementById("filtroCategoria").value;
+      const canalFiltro = document.getElementById("filtroCanal").value;
+
+      const filtradas = vendas.filter(v => {
+        if (catFiltro !== "TODAS" && v.categoria !== catFiltro) return false;
+        if (canalFiltro !== "TODOS" && v.canal !== canalFiltro) return false;
+        return true;
+      });
+
+      let faturamento = 0, custoTotal = 0, volume = 0;
+      const porData = {};
+      const porProduto = {};
+
+      filtradas.forEach(v => {
+        const total = v.qtd * v.precoUnit;
+        const custo = v.qtd * v.custoUnit;
+        faturamento += total;
+        custoTotal += custo;
+        volume += v.qtd;
+
+        porData[v.data] = (porData[v.data] || 0) + total;
+        porProduto[v.produtoNome] = (porProduto[v.produtoNome] || 0) + total;
+      });
+
+      const lucro = faturamento - custoTotal;
+      const margem = faturamento > 0 ? (lucro / faturamento) * 100 : 0;
+      const ticket = filtradas.length > 0 ? faturamento / filtradas.length : 0;
+
+      document.getElementById("kpiFaturamento").textContent = formatBRL(faturamento);
+      document.getElementById("kpiPedidos").textContent = `${filtradas.length} venda(s) filtrada(s)`;
+      document.getElementById("kpiLucro").textContent = formatBRL(lucro);
+      document.getElementById("kpiMargem").textContent = `Margem média: ${margem.toFixed(1)}%`;
+      document.getElementById("kpiVolume").textContent = volume.toLocaleString("pt-BR");
+      document.getElementById("kpiTicket").textContent = formatBRL(ticket);
+
+      renderGraficos(porData, porProduto);
+      renderTabelas(filtradas);
+    }
+
+    function renderGraficos(porData, porProduto) {
+      const datas = Object.keys(porData).sort();
+      const topProd = Object.entries(porProduto).sort((a, b) => b[1] - a[1]).slice(0, 6);
+
+      if (chartData) chartData.destroy();
+      chartData = new Chart(document.getElementById("graficoData"), {
+        type: "line",
+        data: {
+          labels: datas,
+          datasets: [{ label: "Faturamento (R$)", data: datas.map(d => porData[d]), borderColor: "#b84a14", tension: 0.25 }]
+        },
+        options: { responsive: true, plugins: { legend: { display: false } } }
+      });
+
+      if (chartProdutos) chartProdutos.destroy();
+      chartProdutos = new Chart(document.getElementById("graficoProdutos"), {
+        type: "bar",
+        data: {
+          labels: topProd.map(p => p[0]),
+          datasets: [{ label: "Faturamento (R$)", data: topProd.map(p => p[1]), backgroundColor: "#b84a14" }]
+        },
+        options: { responsive: true, plugins: { legend: { display: false } } }
+      });
+    }
+
+    function renderTabelas(listaVendas) {
+      document.getElementById("corpoVendas").innerHTML = [...listaVendas].reverse().map(v => {
+        const total = v.qtd * v.precoUnit;
+        const lucro = total - (v.qtd * v.custoUnit);
+        return `
+          <tr>
+            <td>${v.data}</td>
+            <td><strong>${v.produtoNome}</strong></td>
+            <td><span class="badge">${v.categoria}</span></td>
+            <td>${v.canal}</td>
+            <td>${v.qtd}</td>
+            <td>${formatBRL(total)}</td>
+            <td class="text-green">${formatBRL(lucro)}</td>
+            <td><button class="danger" onclick="removerVenda('${v.id}')">Excluir</button></td>
+          </tr>
+        `;
+      }).join("");
+
+      document.getElementById("corpoProdutos").innerHTML = produtos.map(p => {
+        const margem = p.preco > 0 ? ((p.preco - p.custo) / p.preco) * 100 : 0;
+        return `
+          <tr>
+            <td><strong>${p.nome}</strong></td>
+            <td><span class="badge">${p.categoria}</span></td>
+            <td>${formatBRL(p.preco)}</td>
+            <td>${formatBRL(p.custo)}</td>
+            <td class="text-green">${margem.toFixed(1)}%</td>
+            <td><button class="danger" onclick="removerProduto('${p.id}')">Excluir</button></td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    // Eventos de Cadastro
+    document.getElementById("formProduto").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const nome = document.getElementById("prodNome").value.trim();
+      const categoria = document.getElementById("prodCategoria").value;
+      const preco = parseFloat(document.getElementById("prodPreco").value);
+      const custo = parseFloat(document.getElementById("prodCusto").value);
+
+      if (!nome || preco < 0 || custo < 0) return;
+
+      produtos.push({ id: "p_" + Date.now(), nome, categoria, preco, custo });
+      salvarDados();
+      e.target.reset();
+      renderizarTudo();
+    });
+
+    document.getElementById("formVenda").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const produtoId = document.getElementById("vendaProduto").value;
+      const prod = produtos.find(p => p.id === produtoId);
+      if (!prod) return alert("Cadastre um produto antes de lançar uma venda.");
+
+      const qtd = parseFloat(document.getElementById("vendaQtd").value);
+      const canal = document.getElementById("vendaCanal").value;
+      const data = document.getElementById("vendaData").value;
+
+      vendas.push({
+        id: "v_" + Date.now(),
+        data,
+        produtoId: prod.id,
+        produtoNome: prod.nome,
+        categoria: prod.categoria,
+        canal,
+        qtd,
+        precoUnit: prod.preco,
+        custoUnit: prod.custo
+      });
+
+      salvarDados();
+      document.getElementById("vendaQtd").value = "1";
+      renderizarTudo();
+    });
+
+    window.removerVenda = (id) => {
+      vendas = vendas.filter(v => v.id !== id);
+      salvarDados();
+      renderizarTudo();
+    };
+
+    window.removerProduto = (id) => {
+      produtos = produtos.filter(p => p.id !== id);
+      salvarDados();
+      renderizarTudo();
+    };
+
+    document.getElementById("btnModo").addEventListener("click", (e) => {
+      modoExecutivo = !modoExecutivo;
+      document.body.classList.toggle("executivo", modoExecutivo);
+      e.target.textContent = modoExecutivo ? "Visão: Executiva" : "Visão: Operacional";
+    });
+
+    document.getElementById("btnExportar").addEventListener("click", () => {
+      const cabecalho = "Data;Produto;Categoria;Canal;Quantidade;Preco_Unit;Custo_Unit;Total_Venda;Lucro\n";
+      const linhas = vendas.map(v => {
+        const total = (v.qtd * v.precoUnit).toFixed(2).replace(".", ",");
+        const lucro = (v.qtd * (v.precoUnit - v.custoUnit)).toFixed(2).replace(".", ",");
+        return `${v.data};"${v.produtoNome}";${v.categoria};${v.canal};${String(v.qtd).replace(".", ",")};${v.precoUnit.toFixed(2).replace(".", ",")};${v.custoUnit.toFixed(2).replace(".", ",")};${total};${lucro}`;
+      }).join("\n");
+
+      const blob = new Blob(["\uFEFF" + cabecalho + linhas], { type: "text/csv;charset=utf-8;" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "vendas_loja_temperos.csv";
+      a.click();
+    });
+
+    ["filtroCategoria", "filtroCanal"].forEach(id =>
+      document.getElementById(id).addEventListener("change", renderizarTudo)
+    );
+
+    // Preenche a data de hoje por padrão
+    document.getElementById("vendaData").value = new Date().toISOString().split("T")[0];
+    renderizarTudo();
+  </script>
+</body>
+</html>
